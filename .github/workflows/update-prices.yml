@@ -3,6 +3,8 @@ name: Update electricity prices
 on:
   schedule:
     - cron: "15 12 * * *"
+    - cron: "15 13 * * *"
+    - cron: "15 14 * * *"
   workflow_dispatch:
 
 permissions:

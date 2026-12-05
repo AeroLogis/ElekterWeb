@@ -49,11 +49,6 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
-  if (event.request.url.includes('/api/graafik')) {
-    event.respondWith(fetch(event.request).catch(() => caches.match('/index.html')));
-    return;
-  }
-
   event.respondWith(
     fetch(event.request)
       .then(response => {

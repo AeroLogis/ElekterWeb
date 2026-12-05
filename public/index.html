@@ -292,10 +292,28 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
+            flex-wrap: wrap;
             gap: 12px;
             color: #7d8798;
             font-size: 12px;
             padding: 0 4px;
+        }
+        .refresh-button {
+            border: 1px solid var(--stat-border);
+            border-radius: 9px;
+            background: var(--stat-bg);
+            color: var(--text);
+            padding: 6px 10px;
+            font: inherit;
+            cursor: pointer;
+        }
+        .refresh-button:focus-visible {
+            outline: 3px solid rgba(11, 99, 206, 0.24);
+            outline-offset: 2px;
+        }
+        .refresh-button:disabled {
+            cursor: wait;
+            opacity: 0.65;
         }
         .status-live {
             display: inline-flex;
@@ -554,6 +572,8 @@
             <span id="statusText">Laeme hindu…</span>
         </span>
         <span id="lastUpdated">Viimati uuendatud: --</span>
+        <button id="refreshPrices" class="refresh-button" type="button"
+                title="Laeb Hostingus oleva hinnasnapshot’i uuesti">Värskenda</button>
     </div>
 </div>
 
@@ -564,6 +584,7 @@
 <script src="/firebase-config.js"></script>
 <script>
     let globalData = null;
+    let pricesLoading = false;
     let activeDay = 'today';
     let activeInterval = localStorage.getItem('elekter-interval') || '15';
     let myChart = null;
@@ -800,48 +821,20 @@
     }
 
     async function loadData() {
+        if (pricesLoading) return;
+        pricesLoading = true;
+        const refreshButton = document.getElementById('refreshPrices');
+        refreshButton.disabled = true;
+        refreshButton.textContent = 'Laen…';
         try {
             document.getElementById('statusText').innerText = 'Laeme hindu…';
             document.getElementById('statusDot').className = 'status-dot';
-            const now = new Date();
-            const start = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-            const end = new Date(now.getTime() + 48 * 60 * 60 * 1000);
-            const format = date => date.toISOString().replace('.000Z', 'Z');
-            const directUrl =
-                'https://dashboard.elering.ee/api/nps/price' +
-                `?start=${encodeURIComponent(format(start))}` +
-                `&end=${encodeURIComponent(format(end))}`;
-
-            let result = null;
-            let response = null;
-            let dataSource = 'live';
-            try {
-                response = await fetch(directUrl, { cache: 'no-store' });
-                if (response.ok) result = await response.json();
-            } catch (error) {
-                console.warn('Otseühendus Eleringiga ebaõnnestus:', error);
+            const response = await fetch('/prices.json', { cache: 'no-store' });
+            if (!response.ok) {
+                throw new Error('Elektrihindade laadimine ebaõnnestus.');
             }
-
-            if (!response?.ok || !result?.success || !Array.isArray(result.data?.ee)) {
-                try {
-                    response = await fetch('/api/graafik', { cache: 'no-store' });
-                    if (response.ok) result = await response.json();
-                    if (result?.success && Array.isArray(result.data?.ee)) dataSource = 'proxy';
-                } catch (error) {
-                    console.warn('API puhverdus ebaõnnestus:', error);
-                }
-            }
-
-            if (!response?.ok || !result?.success || !Array.isArray(result.data?.ee)) {
-                response = await fetch('/prices.json', { cache: 'no-store' });
-                if (!response.ok) {
-                    throw new Error('Elektrihindade laadimine ebaõnnestus.');
-                }
-                result = await response.json();
-                dataSource = 'snapshot';
-            }
-
-            if (!response.ok || !result.success || !Array.isArray(result.data?.ee)) {
+            const result = await response.json();
+            if (!result.success || !Array.isArray(result.data?.ee)) {
                 throw new Error(result.error || 'Elektrihindade laadimine ebaõnnestus.');
             }
             globalData = result.data.ee;
@@ -853,21 +846,26 @@
                     dateStyle: 'short',
                     timeStyle: 'short'
                 }).format(updated)}`;
-            document.getElementById('statusText').innerText =
-                dataSource === 'snapshot' ? 'Salvestatud varuandmed' : 'Eleringi hinnad laaditud';
-            document.getElementById('statusDot').className =
-                dataSource === 'snapshot' ? 'status-dot warning' : 'status-dot';
+            document.getElementById('statusText').innerText = 'Hinnad laaditud';
+            document.getElementById('statusDot').className = 'status-dot';
         } catch (err) {
             console.error(err);
-            document.getElementById('contentArea').style.display = 'none';
-            const emptyMessage = document.getElementById('emptyMessage');
-            document.getElementById('emptyText').innerText =
-                err.message || 'Elektrihindade laadimine ebaõnnestus.';
-            emptyMessage.querySelector('small').style.display = 'none';
-            emptyMessage.style.display = 'block';
-            document.getElementById('statusText').innerText =
-                'Eleringi ühendus ei ole kättesaadav';
+            if (!globalData) {
+                document.getElementById('contentArea').style.display = 'none';
+                const emptyMessage = document.getElementById('emptyMessage');
+                document.getElementById('emptyText').innerText =
+                    err.message || 'Elektrihindade laadimine ebaõnnestus.';
+                emptyMessage.querySelector('small').style.display = 'none';
+                emptyMessage.style.display = 'block';
+            }
+            document.getElementById('statusText').innerText = globalData
+                ? 'Värskendamine ebaõnnestus'
+                : 'Hindade laadimine ebaõnnestus';
             document.getElementById('statusDot').className = 'status-dot error';
+        } finally {
+            pricesLoading = false;
+            refreshButton.disabled = false;
+            refreshButton.textContent = 'Värskenda';
         }
     }
 
@@ -1315,6 +1313,7 @@
     }
 
     initializeAlertControls();
+    document.getElementById('refreshPrices').addEventListener('click', loadData);
     loadData();
     setInterval(loadData, 15 * 60 * 1000);
 
