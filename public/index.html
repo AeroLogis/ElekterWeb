@@ -491,15 +491,15 @@
             <div class="chart-legend" aria-label="Hinnatasemete värvid">
                 <span class="chart-legend-item">
                     <span class="chart-legend-swatch" style="--legend-color: var(--price-cheap)"></span>
-                    Odav (&lt; 8 s)
+                    Odav (&lt; 12 s)
                 </span>
                 <span class="chart-legend-item">
                     <span class="chart-legend-swatch" style="--legend-color: var(--price-medium)"></span>
-                    Keskmine (8–16 s)
+                    Keskmine (12–&lt;19 s)
                 </span>
                 <span class="chart-legend-item">
                     <span class="chart-legend-swatch" style="--legend-color: var(--price-expensive)"></span>
-                    Kallis (≥ 16 s)
+                    Kallis (≥ 19 s)
                 </span>
             </div>
         </div>
@@ -773,8 +773,8 @@
     });
 
     function getPriceCategory(cents) {
-        if (cents < 8) return 'cheap';
-        if (cents < 16) return 'medium';
+        if (cents < 12) return 'cheap';
+        if (cents < 19) return 'medium';
         return 'expensive';
     }
 
@@ -1101,8 +1101,8 @@
         const minPriceIndex = dataValues.indexOf(Math.min(...dataValues));
         const maxPriceIndex = dataValues.indexOf(Math.max(...dataValues));
         document.getElementById('chartHint').innerText = activeDay === 'today'
-            ? 'Puuduta graafikut, et näha perioodi hinda. Püstjoon näitab praegust perioodi; punktid märgivad päeva odavaimat ja kallimat hinda.'
-            : 'Puuduta graafikut, et näha perioodi hinda. Punktid märgivad päeva odavaimat ja kallimat hinda.';
+            ? 'Libista või puuduta graafikut, et näha kellaaega ja hinda. Püstjoon näitab praegust perioodi; punktid märgivad päeva odavaimat ja kallimat hinda.'
+            : 'Libista või puuduta graafikut, et näha kellaaega ja hinda. Punktid märgivad päeva odavaimat ja kallimat hinda.';
         document.getElementById('priceChart').setAttribute(
             'aria-label',
             `${activeDay === 'today' ? 'Tänane' : 'Homne'} elektrihinna graafik. ` +
@@ -1152,6 +1152,21 @@
                         chartArea.top + 2,
                         getThemeColor('--chart-current')
                     );
+                    ctx.restore();
+                }
+
+                const activeElement = chart.tooltip?.getActiveElements?.()[0]?.element;
+                if (activeElement && activeElement.x >= chartArea.left &&
+                    activeElement.x <= chartArea.right) {
+                    ctx.save();
+                    ctx.globalAlpha = 0.4;
+                    ctx.strokeStyle = getThemeColor('--chart-axis');
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([2, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(activeElement.x, chartArea.top);
+                    ctx.lineTo(activeElement.x, chartArea.bottom);
+                    ctx.stroke();
                     ctx.restore();
                 }
             }
