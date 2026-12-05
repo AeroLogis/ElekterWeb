@@ -43,10 +43,7 @@
             --chart-line: #0b63ce;
             --chart-axis: #596579;
             --chart-grid: #edf0f4;
-            --chart-average: #64748b;
             --chart-current: #7c3aed;
-            --chart-below-average: #15803d;
-            --chart-above-average: #c2410c;
             --chart-fill-top: rgba(11, 99, 206, 0.16);
             --chart-fill-bottom: rgba(11, 99, 206, 0.01);
         }
@@ -68,10 +65,7 @@
             --chart-line: #60a5fa;
             --chart-axis: #cbd5e1;
             --chart-grid: #344155;
-            --chart-average: #cbd5e1;
             --chart-current: #c084fc;
-            --chart-below-average: #4ade80;
-            --chart-above-average: #fbbf24;
             --chart-fill-top: rgba(96, 165, 250, 0.2);
             --chart-fill-bottom: rgba(96, 165, 250, 0.02);
         }
@@ -261,6 +255,26 @@
             position: relative;
             height: 260px;
             width: 100%;
+        }
+        .chart-container canvas { touch-action: pan-y; }
+        .chart-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 12px;
+            color: var(--muted);
+            font-size: 11px;
+        }
+        .chart-legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .chart-legend-swatch {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--legend-color);
         }
         .message-card {
             text-align: center;
@@ -469,10 +483,24 @@
         <div class="card">
             <div id="chartTitle" class="chart-title">Tänased tunnihinnad (s/kWh)</div>
             <p id="chartHint" class="chart-hint">
-                Puuduta graafikut, et näha perioodi hinda. Katkendjoon näitab päeva keskmist.
+                Puuduta graafikut, et näha perioodi hinda.
             </p>
             <div class="chart-container">
                 <canvas id="priceChart" role="img" aria-label="Elektrihinna graafik"></canvas>
+            </div>
+            <div class="chart-legend" aria-label="Hinnatasemete värvid">
+                <span class="chart-legend-item">
+                    <span class="chart-legend-swatch" style="--legend-color: var(--price-cheap)"></span>
+                    Odav (&lt; 8 s)
+                </span>
+                <span class="chart-legend-item">
+                    <span class="chart-legend-swatch" style="--legend-color: var(--price-medium)"></span>
+                    Keskmine (8–16 s)
+                </span>
+                <span class="chart-legend-item">
+                    <span class="chart-legend-swatch" style="--legend-color: var(--price-expensive)"></span>
+                    Kallis (≥ 16 s)
+                </span>
             </div>
         </div>
     </div>
@@ -748,6 +776,10 @@
         if (cents < 8) return 'cheap';
         if (cents < 16) return 'medium';
         return 'expensive';
+    }
+
+    function getChartPriceColor(cents) {
+        return getThemeColor(`--price-${getPriceCategory(cents)}`);
     }
 
     async function loadData() {
@@ -1069,8 +1101,8 @@
         const minPriceIndex = dataValues.indexOf(Math.min(...dataValues));
         const maxPriceIndex = dataValues.indexOf(Math.max(...dataValues));
         document.getElementById('chartHint').innerText = activeDay === 'today'
-            ? 'Puuduta graafikut, et näha perioodi hinda. Katkendjoon näitab päeva keskmist, püstjoon praegust perioodi.'
-            : 'Puuduta graafikut, et näha perioodi hinda. Katkendjoon näitab homset keskmist.';
+            ? 'Puuduta graafikut, et näha perioodi hinda. Püstjoon näitab praegust perioodi; punktid märgivad päeva odavaimat ja kallimat hinda.'
+            : 'Puuduta graafikut, et näha perioodi hinda. Punktid märgivad päeva odavaimat ja kallimat hinda.';
         document.getElementById('priceChart').setAttribute(
             'aria-label',
             `${activeDay === 'today' ? 'Tänane' : 'Homne'} elektrihinna graafik. ` +
@@ -1084,13 +1116,13 @@
                 if (!chartArea) return;
                 const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
                 const textColor = isDark ? getThemeColor('--page-bg') : '#ffffff';
-                const drawLabel = (text, x, y, color, align = 'left') => {
+                const drawLabel = (text, x, y, color) => {
                     ctx.font = '600 10px Inter, sans-serif';
                     const width = ctx.measureText(text).width + 10;
                     const height = 18;
                     const left = Math.max(
                         chartArea.left,
-                        Math.min(align === 'right' ? x - width : x, chartArea.right - width)
+                        Math.min(x, chartArea.right - width)
                     );
                     const top = Math.max(
                         chartArea.top + 2,
@@ -1102,27 +1134,6 @@
                     ctx.textBaseline = 'middle';
                     ctx.fillText(text, left + 5, top + height / 2);
                 };
-
-                const averageY = scales.y.getPixelForValue(dayAverage);
-                if (averageY >= chartArea.top && averageY <= chartArea.bottom) {
-                    ctx.save();
-                    ctx.strokeStyle = getThemeColor('--chart-average');
-                    ctx.lineWidth = 1;
-                    ctx.setLineDash([5, 4]);
-                    ctx.beginPath();
-                    ctx.moveTo(chartArea.left, averageY);
-                    ctx.lineTo(chartArea.right, averageY);
-                    ctx.stroke();
-                    ctx.setLineDash([]);
-                    drawLabel(
-                        `KESKMINE ${formatCents(dayAverage)}`,
-                        chartArea.right - 4,
-                        averageY - 20,
-                        getThemeColor('--chart-average'),
-                        'right'
-                    );
-                    ctx.restore();
-                }
 
                 if (currentChartIndex >= 0) {
                     const currentX = scales.x.getPixelForValue(currentChartIndex);
@@ -1170,11 +1181,6 @@
                         gradient.addColorStop(1, getThemeColor('--chart-fill-bottom'));
                         return gradient;
                     },
-                    segment: {
-                        borderColor: context => context.p1.parsed.y <= dayAverage
-                            ? getThemeColor('--chart-below-average')
-                            : getThemeColor('--chart-above-average')
-                    },
                     borderWidth: 2.5,
                     fill: true,
                     tension: 0.28,
@@ -1184,23 +1190,22 @@
                     ),
                     pointHoverRadius: 6,
                     pointHitRadius: 20,
+                    segment: {
+                        borderColor: context => getChartPriceColor(
+                            (context.p0.parsed.y + context.p1.parsed.y) / 2
+                        )
+                    },
                     pointBackgroundColor: context => {
-                        const index = context.dataIndex;
-                        if (index === currentChartIndex) return getThemeColor('--chart-current');
-                        if (index === minPriceIndex || highlightedIndexes.has(index)) {
-                            return getThemeColor('--price-cheap');
+                        if (context.dataIndex === currentChartIndex) {
+                            return getThemeColor('--chart-current');
                         }
-                        if (index === maxPriceIndex) return getThemeColor('--price-expensive');
-                        return getThemeColor('--chart-line');
+                        return getChartPriceColor(context.parsed.y);
                     },
                     pointBorderColor: context => {
-                        const index = context.dataIndex;
-                        if (index === currentChartIndex) return getThemeColor('--chart-current');
-                        if (index === minPriceIndex || highlightedIndexes.has(index)) {
-                            return getThemeColor('--price-cheap');
+                        if (context.dataIndex === currentChartIndex) {
+                            return getThemeColor('--chart-current');
                         }
-                        if (index === maxPriceIndex) return getThemeColor('--price-expensive');
-                        return getThemeColor('--chart-line');
+                        return getChartPriceColor(context.parsed.y);
                     },
                     pointBorderWidth: 2
                 }]
@@ -1229,12 +1234,7 @@
                                 return `${formatClockTime(item.date)}–${formatClockTime(end)}`;
                             },
                             label: function(context) {
-                                const difference = context.parsed.y - dayAverage;
-                                const relation = Math.abs(difference) <= 0.005
-                                    ? 'päeva keskmine'
-                                    : `${formatCents(Math.abs(difference))} s/kWh ` +
-                                        `${difference > 0 ? 'üle' : 'alla'} keskmise`;
-                                return `${formatCents(context.parsed.y)} s/kWh · ${relation}`;
+                                return `${formatCents(context.parsed.y)} s/kWh`;
                             }
                         }
                     }
