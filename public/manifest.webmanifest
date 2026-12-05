@@ -1,0 +1,17 @@
+{
+  "name": "Elekter – elektri börsihind",
+  "short_name": "Elekter",
+  "description": "Eesti elektri börsihinnad",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f8",
+  "theme_color": "#0b63ce",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b63ce">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.svg">
+    <title>Elekter – elektri börsihind</title>
+    <!-- Laeme Chart.js teegi joongraafiku jaoks -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background:
+                radial-gradient(circle at 50% -20%, var(--page-glow), transparent 38rem),
+                var(--page-bg);
+            color: var(--text);
+            margin: 0;
+            padding: 32px 20px 48px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+        :root {
+            --page-bg: #f4f6f8;
+            --page-glow: rgba(0, 102, 204, 0.10);
+            --text: #172033;
+            --muted: #7d8798;
+            --card: #ffffff;
+            --card-border: rgba(23, 32, 51, 0.06);
+            --card-shadow: rgba(31, 42, 68, 0.06);
+            --tabs-bg: #e9edf3;
+            --stat-bg: #f7f9fb;
+            --stat-border: #edf0f4;
+            --grid: #edf0f4;
+        }
+        :root[data-theme="dark"] {
+            --page-bg: #0d1320;
+            --page-glow: rgba(64, 132, 255, 0.14);
+            --text: #edf2f7;
+            --muted: #9ba8ba;
+            --card: #171f2e;
+            --card-border: rgba(255, 255, 255, 0.07);
+            --card-shadow: rgba(0, 0, 0, 0.24);
+            --tabs-bg: #202939;
+            --stat-bg: #202939;
+            --stat-border: #2b3650;
+            --grid: #29354a;
+        }
+        .container {
+            max-width: 760px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0 2px 4px;
+        }
+        .brand-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .theme-toggle {
+            width: 42px;
+            height: 42px;
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            background: var(--card);
+            color: var(--text);
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            box-shadow: 0 5px 16px var(--card-shadow);
+            font-size: 18px;
+        }
+        .theme-toggle:focus-visible {
+            outline: 3px solid rgba(11, 99, 206, 0.24);
+            outline-offset: 2px;
+        }
+        .brand-mark {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            display: grid;
+            place-items: center;
+            background: #0b63ce;
+            color: white;
+            font-size: 20px;
+            font-weight: 800;
+            box-shadow: 0 8px 20px rgba(11, 99, 206, 0.18);
+        }
+        .brand-copy {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.15;
+        }
+        .brand-copy strong {
+            font-size: 16px;
+            letter-spacing: -0.01em;
+        }
+        .brand-copy span {
+            margin-top: 4px;
+            color: #7d8798;
+            font-size: 12px;
+        }
+        /* Päeva lüliti (Täna / Homme) */
+        .tabs {
+            display: flex;
+            background: var(--tabs-bg);
+            padding: 5px;
+            border-radius: 14px;
+            gap: 5px;
+        }
+        .interval-picker {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 0 4px;
+        }
+        .interval-label {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 650;
+        }
+        .interval-options {
+            display: flex;
+            background: var(--tabs-bg);
+            padding: 4px;
+            border-radius: 10px;
+        }
+        .interval-option {
+            border: 0;
+            background: transparent;
+            color: var(--muted);
+            border-radius: 7px;
+            padding: 7px 10px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .interval-option.active {
+            background: var(--card);
+            color: var(--text);
+            box-shadow: 0 2px 8px var(--card-shadow);
+        }
+        .tab {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 11px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #697386;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+        }
+        .tab.active {
+            background: var(--card);
+            color: var(--text);
+            box-shadow: 0 2px 8px var(--card-shadow);
+        }
+        .tab:focus-visible {
+            outline: 3px solid rgba(11, 99, 206, 0.18);
+            outline-offset: 2px;
+        }
+
+        .card {
+            background: var(--card);
+            padding: 22px;
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            box-shadow: 0 10px 30px var(--card-shadow);
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        h1 { font-size: 12px; color: #7d8798; margin: 0; font-weight: 700; letter-spacing: 0.08em; }
+        .current-price {
+            font-size: clamp(48px, 10vw, 68px);
+            font-weight: 700;
+            margin: 10px 0 2px;
+            letter-spacing: -0.055em;
+            line-height: 1;
+        }
+        .unit { font-size: 13px; color: #7d8798; margin-top: 8px; }
+        
+        /* Värviklassid */
+        .cheap { color: #34c759; }
+        .medium { color: #d97706; }
+        .expensive { color: #dc2626; }
+
+        /* Statistika rida */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            text-align: center;
+        }
+        .stat-box {
+            background: var(--stat-bg);
+            padding: 14px 8px;
+            border: 1px solid var(--stat-border);
+            border-radius: 12px;
+        }
+        .stat-label { font-size: 11px; color: #7d8798; margin-bottom: 5px; }
+        .stat-val { font-size: 17px; font-weight: 750; color: #172033; }
+        :root[data-theme="dark"] .stat-val {
+            color: var(--text);
+        }
+        .stat-time { font-size: 11px; color: #8a94a6; margin-top: 3px; }
+
+        .chart-title { font-size: 14px; font-weight: 700; margin-bottom: 14px; }
+        .chart-container {
+            position: relative;
+            height: 260px;
+            width: 100%;
+        }
+        .message-card {
+            text-align: center;
+            padding: 40px 20px;
+            color: #697386;
+            font-size: 15px;
+        }
+        .status-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            color: #7d8798;
+            font-size: 12px;
+            padding: 0 4px;
+        }
+        .status-live {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #34c759;
+            box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.12);
+        }
+        .status-dot.error {
+            background: #dc2626;
+            box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+        }
+        .status-dot.warning {
+            background: #d97706;
+            box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.12);
+        }
+        .best-periods {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .period {
+            background: var(--stat-bg);
+            border: 1px solid var(--stat-border);
+            border-radius: 12px;
+            padding: 12px 8px;
+            text-align: center;
+        }
+        .period strong {
+            display: block;
+            color: #18743a;
+            font-size: 16px;
+        }
+        .period span {
+            display: block;
+            color: #7d8798;
+            font-size: 11px;
+            margin-top: 4px;
+        }
+        @media (max-width: 600px) {
+            body { padding: 16px 12px 32px; }
+            .container { gap: 10px; }
+            .brand { display: none; }
+            .card { padding: 18px 16px; border-radius: 16px; }
+            .stats { gap: 6px; }
+            .stat-box { padding: 12px 4px; }
+            .stat-val { font-size: 15px; }
+            .chart-container { height: 220px; }
+            .status-row { align-items: flex-start; }
+            .best-periods { gap: 5px; }
+            .period { padding: 10px 4px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="brand-row">
+        <div class="brand" aria-label="Elekter">
+            <div class="brand-mark" aria-hidden="true">E</div>
+            <div class="brand-copy">
+                <strong>Elekter</strong>
+                <span>Nordic Power Exchange</span>
+            </div>
+        </div>
+        <button id="themeToggle" class="theme-toggle" type="button" aria-label="Lülita tumedale vaatele" title="Tume vaade">◐</button>
+    </div>
+
+    <!-- Vahekaardid -->
+    <div class="tabs" role="tablist" aria-label="Vali päev">
+        <button id="tabToday" class="tab active" role="tab" aria-selected="true" onclick="switchDay('today')">Täna</button>
+        <button id="tabTomorrow" class="tab" role="tab" aria-selected="false" onclick="switchDay('tomorrow')">Homme</button>
+    </div>
+
+    <div class="interval-picker">
+        <span class="interval-label">Hinna esitus</span>
+        <div class="interval-options" role="radiogroup" aria-label="Hinna ajavahemik">
+            <button id="interval15" class="interval-option active" type="button" role="radio" aria-checked="true" onclick="switchInterval('15')">15 min</button>
+            <button id="interval60" class="interval-option" type="button" role="radio" aria-checked="false" onclick="switchInterval('60')">1 tund</button>
+        </div>
+    </div>
+
+    <!-- Sisu konteiner -->
+    <div id="contentArea" style="display: flex; flex-direction: column; gap: 16px;">
+        <!-- Hetkehinna kaart -->
+        <div class="card" id="currentCard">
+            <div class="header">
+                <h1 id="priceTitle">HETKEHIND</h1>
+                <span id="currentHour" style="font-size: 13px; color: #8e8e93;">--:--</span>
+            </div>
+            <div id="priceDisplay" class="current-price">--.--</div>
+            <div class="unit">senti / kWh (koos 24% km-ga)</div>
+        </div>
+
+        <!-- Odavaimad järjestikused perioodid -->
+        <div class="card">
+            <div class="chart-title">Odavaimad perioodid</div>
+            <div id="bestPeriods" class="best-periods">
+                <div class="period"><strong>--</strong><span>1 tund</span></div>
+                <div class="period"><strong>--</strong><span>2 tundi</span></div>
+                <div class="period"><strong>--</strong><span>3 tundi</span></div>
+            </div>
+        </div>
+
+        <!-- Päeva statistika -->
+        <div class="card stats">
+            <div class="stat-box">
+                <div class="stat-label">Odavaim</div>
+                <div id="minPrice" class="stat-val cheap">--</div>
+                <div id="minTime" class="stat-time">--:--</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Keskmine</div>
+                <div id="avgPrice" class="stat-val">--</div>
+                <div id="avgLabel" class="stat-time">täna</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Kalleim</div>
+                <div id="maxPrice" class="stat-val expensive">--</div>
+                <div id="maxTime" class="stat-time">--:--</div>
+            </div>
+        </div>
+
+        <!-- Joongraafik -->
+        <div class="card">
+            <div id="chartTitle" class="chart-title">Tänased tunnihinnad (s/kWh)</div>
+            <div class="chart-container">
+                <canvas id="priceChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Teade kui homseid hindu pole -->
+    <div id="emptyMessage" class="card message-card" style="display: none;">
+        <span id="emptyText">Homsed elektrihinnad ei ole veel avaldatud.</span><br>
+        <small>Elering avaldab homsed hinnad tavaliselt kell 14:00.</small>
+    </div>
+    <div class="status-row" aria-live="polite">
+        <span id="liveStatus" class="status-live">
+            <span id="statusDot" class="status-dot"></span>
+            <span id="statusText">Laeme hindu…</span>
+        </span>
+        <span id="lastUpdated">Viimati uuendatud: --</span>
+    </div>
+</div>
+
+<script>
+    let globalData = null;
+    let activeDay = 'today';
+    let activeInterval = localStorage.getItem('elekter-interval') || '15';
+    let myChart = null;
+
+    function applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        const isDark = theme === 'dark';
+        const toggle = document.getElementById('themeToggle');
+        toggle.textContent = isDark ? '☀' : '☾';
+        toggle.setAttribute('aria-label', isDark ? 'Lülita heledale vaatele' : 'Lülita tumedale vaatele');
+        toggle.title = isDark ? 'Hele vaade' : 'Tume vaade';
+        document.querySelector('meta[name="theme-color"]').setAttribute(
+            'content',
+            isDark ? '#0d1320' : '#0b63ce'
+        );
+        if (myChart) {
+            myChart.options.scales.y.grid.color = isDark ? '#29354a' : '#edf0f4';
+            myChart.options.scales.y.ticks.color = isDark ? '#9ba8ba' : '#8a94a6';
+            myChart.options.scales.x.ticks.color = isDark ? '#9ba8ba' : '#8a94a6';
+            myChart.update();
+        }
+    }
+
+    const savedTheme = localStorage.getItem('elekter-theme');
+    const preferredTheme = savedTheme ||
+        (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    applyTheme(preferredTheme);
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+        const nextTheme = document.documentElement.getAttribute('data-theme') === 'dark'
+            ? 'light'
+            : 'dark';
+        localStorage.setItem('elekter-theme', nextTheme);
+        applyTheme(nextTheme);
+    });
+
+    function getPriceCategory(cents) {
+        if (cents < 8) return 'cheap';
+        if (cents < 16) return 'medium';
+        return 'expensive';
+    }
+
+    async function loadData() {
+        try {
+            document.getElementById('statusText').innerText = 'Laeme hindu…';
+            document.getElementById('statusDot').className = 'status-dot';
+            const now = new Date();
+            const start = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+            const end = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+            const format = date => date.toISOString().replace('.000Z', 'Z');
+            const directUrl =
+                'https://dashboard.elering.ee/api/nps/price' +
+                `?start=${encodeURIComponent(format(start))}` +
+                `&end=${encodeURIComponent(format(end))}`;
+
+            let result = null;
+            let response = null;
+            let dataSource = 'live';
+            try {
+                response = await fetch(directUrl, { cache: 'no-store' });
+                if (response.ok) result = await response.json();
+            } catch (error) {
+                console.warn('Otseühendus Eleringiga ebaõnnestus:', error);
+            }
+
+            if (!response?.ok || !result?.success || !Array.isArray(result.data?.ee)) {
+                try {
+                    response = await fetch('/api/graafik', { cache: 'no-store' });
+                    if (response.ok) result = await response.json();
+                    if (result?.success && Array.isArray(result.data?.ee)) dataSource = 'proxy';
+                } catch (error) {
+                    console.warn('API puhverdus ebaõnnestus:', error);
+                }
+            }
+
+            if (!response?.ok || !result?.success || !Array.isArray(result.data?.ee)) {
+                response = await fetch('/prices.json', { cache: 'no-store' });
+                if (!response.ok) {
+                    throw new Error('Elektrihindade laadimine ebaõnnestus.');
+                }
+                result = await response.json();
+                dataSource = 'snapshot';
+            }
+
+            if (!response.ok || !result.success || !Array.isArray(result.data?.ee)) {
+                throw new Error(result.error || 'Elektrihindade laadimine ebaõnnestus.');
+            }
+            globalData = result.data.ee;
+
+            renderView();
+            const updated = result.generatedAt ? new Date(result.generatedAt) : new Date();
+            document.getElementById('lastUpdated').innerText =
+                `Andmed uuendatud: ${new Intl.DateTimeFormat('et-EE', {
+                    dateStyle: 'short',
+                    timeStyle: 'short'
+                }).format(updated)}`;
+            document.getElementById('statusText').innerText =
+                dataSource === 'snapshot' ? 'Salvestatud varuandmed' : 'Eleringi hinnad laaditud';
+            document.getElementById('statusDot').className =
+                dataSource === 'snapshot' ? 'status-dot warning' : 'status-dot';
+        } catch (err) {
+            console.error(err);
+            document.getElementById('contentArea').style.display = 'none';
+            const emptyMessage = document.getElementById('emptyMessage');
+            document.getElementById('emptyText').innerText =
+                err.message || 'Elektrihindade laadimine ebaõnnestus.';
+            emptyMessage.querySelector('small').style.display = 'none';
+            emptyMessage.style.display = 'block';
+            document.getElementById('statusText').innerText =
+                'Eleringi ühendus ei ole kättesaadav';
+            document.getElementById('statusDot').className = 'status-dot error';
+        }
+    }
+
+    function switchDay(day) {
+        activeDay = day;
+        document.getElementById('tabToday').className = day === 'today' ? 'tab active' : 'tab';
+        document.getElementById('tabTomorrow').className = day === 'tomorrow' ? 'tab active' : 'tab';
+        document.getElementById('tabToday').setAttribute('aria-selected', day === 'today' ? 'true' : 'false');
+        document.getElementById('tabTomorrow').setAttribute('aria-selected', day === 'tomorrow' ? 'true' : 'false');
+        renderView();
+    }
+
+    function switchInterval(interval) {
+        activeInterval = interval;
+        localStorage.setItem('elekter-interval', interval);
+        document.getElementById('interval15').className =
+            interval === '15' ? 'interval-option active' : 'interval-option';
+        document.getElementById('interval60').className =
+            interval === '60' ? 'interval-option active' : 'interval-option';
+        document.getElementById('interval15').setAttribute('aria-checked', interval === '15' ? 'true' : 'false');
+        document.getElementById('interval60').setAttribute('aria-checked', interval === '60' ? 'true' : 'false');
+        renderView();
+    }
+
+    function renderView() {
+        if (!globalData) return;
+        document.getElementById('interval15').className =
+            activeInterval === '15' ? 'interval-option active' : 'interval-option';
+        document.getElementById('interval60').className =
+            activeInterval === '60' ? 'interval-option active' : 'interval-option';
+        document.getElementById('interval15').setAttribute('aria-checked', activeInterval === '15' ? 'true' : 'false');
+        document.getElementById('interval60').setAttribute('aria-checked', activeInterval === '60' ? 'true' : 'false');
+
+        const now = new Date();
+        const targetDate = new Date();
+        if (activeDay === 'tomorrow') {
+            targetDate.setDate(now.getDate() + 1);
+        }
+
+        const tYear = targetDate.getFullYear();
+        const tMonth = targetDate.getMonth();
+        const tDay = targetDate.getDate();
+
+        // Filtreerime valitud päeva tunnid
+        const allPrices = globalData
+            .map(item => {
+                const timestamp = Number(item.timestamp);
+                if (!Number.isFinite(timestamp) || typeof item.price !== 'number') return null;
+                const date = new Date(timestamp < 100000000000 ? timestamp * 1000 : timestamp);
+                const cents = (item.price / 10.0) * 1.24;
+                return {
+                    date: date,
+                    year: date.getFullYear(),
+                    month: date.getMonth(),
+                    day: date.getDate(),
+                    hour: date.getHours(),
+                    minute: date.getMinutes(),
+                    cents: cents
+                };
+            })
+            .filter(item => item !== null);
+        allPrices.sort((a, b) => a.date - b.date);
+
+        const dayPrices = allPrices
+            .filter(item => item.year === tYear && item.month === tMonth && item.day === tDay);
+        dayPrices.sort((a, b) => a.date - b.date);
+
+        let presentationPrices = dayPrices;
+        if (activeInterval === '60' && dayPrices.length) {
+            const hourly = new Map();
+            dayPrices.forEach(item => {
+                const key = new Date(item.year, item.month, item.day, item.hour).getTime();
+                if (!hourly.has(key)) {
+                    hourly.set(key, {
+                        date: new Date(item.year, item.month, item.day, item.hour),
+                        year: item.year,
+                        month: item.month,
+                        day: item.day,
+                        hour: item.hour,
+                        minute: 0,
+                        centsValues: []
+                    });
+                }
+                hourly.get(key).centsValues.push(item.cents);
+            });
+            presentationPrices = Array.from(hourly.values()).map(item => ({
+                ...item,
+                cents: item.centsValues.reduce((sum, cents) => sum + cents, 0) /
+                    item.centsValues.length
+            }));
+        }
+
+        const contentArea = document.getElementById('contentArea');
+        const emptyMessage = document.getElementById('emptyMessage');
+
+        if (dayPrices.length === 0) {
+            contentArea.style.display = 'none';
+            document.getElementById('emptyText').innerText =
+                activeDay === 'tomorrow'
+                    ? 'Homsed elektrihinnad ei ole veel avaldatud.'
+                    : 'Tänase päeva elektrihindu ei leitud.';
+            emptyMessage.querySelector('small').style.display =
+                activeDay === 'tomorrow' ? 'inline' : 'none';
+            emptyMessage.style.display = 'block';
+            return;
+        }
+
+        contentArea.style.display = 'flex';
+        emptyMessage.style.display = 'none';
+        let currentItem = null;
+
+        if (activeDay === 'today') {
+            document.getElementById('priceTitle').innerText = 'HETKEHIND';
+            const nowTime = now.getTime();
+            currentItem = dayPrices.find(i =>
+                i.date.getTime() <= nowTime &&
+                i.date.getTime() + 15 * 60 * 1000 > nowTime
+            ) || dayPrices.find(i => i.hour === now.getHours()) || dayPrices[0];
+            const priceEl = document.getElementById('priceDisplay');
+            priceEl.innerText = currentItem.cents.toFixed(2);
+            priceEl.className = 'current-price ' + getPriceCategory(currentItem.cents);
+            const intervalEnd = new Date(currentItem.date.getTime() + 15 * 60 * 1000);
+            const formatTime = date =>
+                `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+            document.getElementById('currentHour').innerText =
+                `${formatTime(currentItem.date)} - ${formatTime(intervalEnd)}`;
+            document.getElementById('chartTitle').innerText =
+                activeInterval === '60'
+                    ? 'Tänased tunnihinnad (s/kWh)'
+                    : 'Tänased 15-minutilised hinnad (s/kWh)';
+            document.getElementById('avgLabel').innerText = 'täna keskmine';
+        } else {
+            document.getElementById('priceTitle').innerText = 'HOMSE KESKMINE';
+            const avg = presentationPrices.reduce((sum, i) => sum + i.cents, 0) / presentationPrices.length;
+            const priceEl = document.getElementById('priceDisplay');
+            priceEl.innerText = avg.toFixed(2);
+            priceEl.className = 'current-price ' + getPriceCategory(avg);
+            document.getElementById('currentHour').innerText = 'Kogu päev';
+            document.getElementById('chartTitle').innerText =
+                activeInterval === '60'
+                    ? 'Homsed tunnihinnad (s/kWh)'
+                    : 'Homsed 15-minutilised hinnad (s/kWh)';
+            document.getElementById('avgLabel').innerText = 'homme keskmine';
+        }
+
+        // Statistika
+        const minItem = presentationPrices.reduce((a, b) => a.cents < b.cents ? a : b);
+        const maxItem = presentationPrices.reduce((a, b) => a.cents > b.cents ? a : b);
+        const avg = presentationPrices.reduce((sum, i) => sum + i.cents, 0) / presentationPrices.length;
+
+        document.getElementById('minPrice').innerText = minItem.cents.toFixed(2) + ' s';
+        document.getElementById('minTime').innerText =
+            `kell ${String(minItem.hour).padStart(2, '0')}:${String(minItem.minute).padStart(2, '0')}`;
+        
+        document.getElementById('maxPrice').innerText = maxItem.cents.toFixed(2) + ' s';
+        document.getElementById('maxTime').innerText =
+            `kell ${String(maxItem.hour).padStart(2, '0')}:${String(maxItem.minute).padStart(2, '0')}`;
+        
+        document.getElementById('avgPrice').innerText = avg.toFixed(2) + ' s';
+
+
+        const formatPeriod = duration => {
+            if (presentationPrices.length < duration) return null;
+            let best = null;
+            for (let i = 0; i <= presentationPrices.length - duration; i++) {
+                const items = presentationPrices.slice(i, i + duration);
+                const step = activeInterval === '60' ? 60 * 60 * 1000 : 15 * 60 * 1000;
+                const contiguous = items.every((item, index) =>
+                    index === 0 || item.date.getTime() - items[index - 1].date.getTime() === step
+                );
+                if (!contiguous) continue;
+                const periodAvg = items.reduce((sum, item) => sum + item.cents, 0) / items.length;
+                if (!best || periodAvg < best.avg) {
+                    best = { start: items[0].date, avg: periodAvg };
+                }
+            }
+            if (!best) return null;
+            const step = activeInterval === '60' ? 60 * 60 * 1000 : 15 * 60 * 1000;
+            const end = new Date(best.start.getTime() + duration * step);
+            const formatTime = date =>
+                `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+            return `${formatTime(best.start)}–${formatTime(end)} · ${best.avg.toFixed(2)} s`;
+        };
+
+        const periodElements = document.querySelectorAll('#bestPeriods .period strong');
+        const durations = activeInterval === '60' ? [1, 2, 3] : [4, 8, 12];
+        durations.forEach((duration, index) => {
+            periodElements[index].innerText = formatPeriod(duration) || 'Pole piisavalt';
+        });
+
+        const highlightedIndexes = new Set();
+        const highlightDuration = activeInterval === '60' ? 1 : 4;
+        if (presentationPrices.length >= highlightDuration) {
+            let bestStartIndex = -1;
+            let bestPeriodAvg = Infinity;
+            for (let i = 0; i <= presentationPrices.length - highlightDuration; i++) {
+                const items = presentationPrices.slice(i, i + highlightDuration);
+                const step = activeInterval === '60' ? 60 * 60 * 1000 : 15 * 60 * 1000;
+                const contiguous = items.every((item, index) =>
+                    index === 0 || item.date.getTime() - items[index - 1].date.getTime() === step
+                );
+                if (!contiguous) continue;
+                const periodAvg = items.reduce((sum, item) => sum + item.cents, 0) / items.length;
+                if (periodAvg < bestPeriodAvg) {
+                    bestPeriodAvg = periodAvg;
+                    bestStartIndex = i;
+                }
+            }
+            if (bestStartIndex >= 0) {
+                for (let i = bestStartIndex; i < bestStartIndex + highlightDuration; i++) {
+                    highlightedIndexes.add(i);
+                }
+            }
+        }
+
+        // Graafiku uuendamine
+        const labels = presentationPrices.map(i =>
+            activeInterval === '60'
+                ? `${String(i.hour).padStart(2, '0')}:00`
+                : `${String(i.hour).padStart(2, '0')}:${String(i.minute).padStart(2, '0')}`
+        );
+        const dataValues = presentationPrices.map(i => Number(i.cents.toFixed(2)));
+
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        
+        if (myChart) {
+            myChart.destroy();
+        }
+
+        myChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Hind s/kWh',
+                    data: dataValues,
+                    borderColor: '#0b63ce',
+                    backgroundColor: function(context) {
+                        const chart = context.chart;
+                        const {ctx, chartArea} = chart;
+                        if (!chartArea) return 'rgba(11, 99, 206, 0.08)';
+                        const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+                        gradient.addColorStop(0, 'rgba(11, 99, 206, 0.22)');
+                        gradient.addColorStop(1, 'rgba(11, 99, 206, 0.02)');
+                        return gradient;
+                    },
+                    borderWidth: 2.5,
+                    fill: true,
+                    tension: 0.28,
+                    pointRadius: dataValues.map((_, index) => highlightedIndexes.has(index) ? 4 : 0),
+                    pointHoverRadius: 5,
+                    pointHitRadius: 12,
+                    pointBackgroundColor: dataValues.map((_, index) =>
+                        highlightedIndexes.has(index) ? '#34c759' : '#ffffff'
+                    ),
+                    pointBorderColor: dataValues.map((_, index) =>
+                        highlightedIndexes.has(index) ? '#34c759' : '#0b63ce'
+                    ),
+                    pointBorderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#172033',
+                        titleColor: '#ffffff',
+                        bodyColor: '#ffffff',
+                        padding: 12,
+                        cornerRadius: 8,
+                        displayColors: false,
+                        callbacks: {
+                            label: function(context) {
+                                return `${context.parsed.y} s/kWh`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        border: { display: false },
+                        grid: { color: '#edf0f4', drawTicks: false },
+                        ticks: {
+                            padding: 10,
+                            color: '#8a94a6',
+                            font: { size: 11 }
+                        }
+                    },
+                    x: {
+                        grid: { display: false },
+                        border: { display: false },
+                        ticks: {
+                            maxTicksLimit: 8,
+                            padding: 8,
+                            color: '#8a94a6',
+                            font: { size: 11 }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    loadData();
+    setInterval(loadData, 15 * 60 * 1000);
+
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+        navigator.serviceWorker.register('/service-worker.js').catch(error =>
+            console.warn('PWA teenuseworkerit ei saanud registreerida:', error)
+        );
+    }
+</script>
+
+</body>
+</html>
