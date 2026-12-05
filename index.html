@@ -333,8 +333,19 @@
             display: block;
             color: var(--price-cheap);
             font-size: 16px;
+            line-height: 1.2;
         }
-        .period span {
+        .period-time {
+            display: block;
+            white-space: nowrap;
+        }
+        .period-price {
+            display: block;
+            margin-top: 2px;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+        .period > span {
             display: block;
             color: #7d8798;
             font-size: 11px;
@@ -464,9 +475,9 @@
         <div class="card">
             <div class="chart-title">Odavaimad perioodid</div>
             <div id="bestPeriods" class="best-periods">
-                <div class="period"><strong>--</strong><span>1 tund</span></div>
-                <div class="period"><strong>--</strong><span>2 tundi</span></div>
-                <div class="period"><strong>--</strong><span>3 tundi</span></div>
+                <div class="period"><strong><span class="period-time">--</span><span class="period-price"></span></strong><span>1 tund</span></div>
+                <div class="period"><strong><span class="period-time">--</span><span class="period-price"></span></strong><span>2 tundi</span></div>
+                <div class="period"><strong><span class="period-time">--</span><span class="period-price"></span></strong><span>3 tundi</span></div>
             </div>
         </div>
 
@@ -1056,13 +1067,30 @@
             const end = new Date(best.start.getTime() + duration * step);
             const formatTime = date =>
                 `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-            return `${formatTime(best.start)}–${formatTime(end)} · ${best.avg.toFixed(2)} s`;
+            return {
+                start: formatTime(best.start),
+                end: formatTime(end),
+                average: best.avg
+            };
         };
 
         const periodElements = document.querySelectorAll('#bestPeriods .period strong');
         const durations = activeInterval === '60' ? [1, 2, 3] : [4, 8, 12];
         durations.forEach((duration, index) => {
-            periodElements[index].innerText = formatPeriod(duration) || 'Pole piisavalt';
+            const timeElement = periodElements[index].querySelector('.period-time');
+            const priceElement = periodElements[index].querySelector('.period-price');
+            const period = formatPeriod(duration);
+            if (!period) {
+                timeElement.innerText = 'Pole piisavalt';
+                priceElement.innerText = '';
+                return;
+            }
+            timeElement.replaceChildren(
+                document.createTextNode(`${period.start}-`),
+                document.createElement('br'),
+                document.createTextNode(period.end)
+            );
+            priceElement.innerText = `${period.average.toFixed(2)} s`;
         });
 
         const highlightedIndexes = new Set();
