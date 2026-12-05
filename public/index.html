@@ -86,6 +86,12 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 16px;
+        }
+        .top-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
         }
         .theme-toggle {
             width: 42px;
@@ -388,10 +394,14 @@
             margin: 12px 0 0;
         }
         @media (max-width: 600px) {
-            body { padding: 16px 12px 32px; }
-            .container { gap: 10px; }
+            body { padding: 12px 12px 24px; }
+            .container { gap: 8px; }
             .brand { display: none; }
-            .card { padding: 18px 16px; border-radius: 16px; }
+            .brand-row { gap: 0; }
+            .top-controls { flex: 1; min-width: 0; }
+            .top-controls .tabs { flex: 1; min-width: 0; }
+            .theme-toggle { width: 38px; height: 38px; flex: 0 0 38px; }
+            .card { padding: 16px 14px; border-radius: 16px; }
             .stats { gap: 6px; }
             .stat-box { padding: 12px 4px; }
             .stat-val { font-size: 15px; }
@@ -401,7 +411,7 @@
                 line-height: 1.45;
                 margin: -6px 0 12px;
             }
-            .chart-container { height: 220px; }
+            .chart-container { height: 205px; }
             .status-row { align-items: flex-start; }
             .best-periods { gap: 5px; }
             .period { padding: 10px 4px; }
@@ -420,13 +430,13 @@
                 <span>Nordic Power Exchange</span>
             </div>
         </div>
-        <button id="themeToggle" class="theme-toggle" type="button" aria-label="Lülita tumedale vaatele" title="Tume vaade">◐</button>
-    </div>
-
-    <!-- Vahekaardid -->
-    <div class="tabs" role="tablist" aria-label="Vali päev">
-        <button id="tabToday" class="tab active" role="tab" aria-selected="true" onclick="switchDay('today')">Täna</button>
-        <button id="tabTomorrow" class="tab" role="tab" aria-selected="false" onclick="switchDay('tomorrow')">Homme</button>
+        <div class="top-controls">
+            <div class="tabs" role="tablist" aria-label="Vali päev">
+                <button id="tabToday" class="tab active" role="tab" aria-selected="true" onclick="switchDay('today')">Täna</button>
+                <button id="tabTomorrow" class="tab" role="tab" aria-selected="false" onclick="switchDay('tomorrow')">Homme</button>
+            </div>
+            <button id="themeToggle" class="theme-toggle" type="button" aria-label="Lülita tumedale vaatele" title="Tume vaade">◐</button>
+        </div>
     </div>
 
     <div class="interval-picker">
@@ -438,7 +448,7 @@
     </div>
 
     <!-- Sisu konteiner -->
-    <div id="contentArea" style="display: flex; flex-direction: column; gap: 16px;">
+    <div id="contentArea" style="display: flex; flex-direction: column; gap: 12px;">
         <!-- Hetkehinna kaart -->
         <div class="card" id="currentCard">
             <div class="header">
@@ -513,12 +523,8 @@
     <section class="card" aria-labelledby="alertTitle">
         <div id="alertTitle" class="chart-title">Hinnateavitus</div>
         <p class="alert-description">
-            Saad ühe teate, kui algab 15-minutiline periood sinu määratud hinnapiirist madalama hinnaga.
-            Pärast teadet lülitub teavitus välja, kuni selle uuesti sisse lülitad.
-        </p>
-        <p class="alert-description">
-            Kontroll käib umbes iga 15 minuti järel; GitHub võib seda mõne minuti võrra hilistada.
-            iPhone’is peab leht olema teavituste saamiseks avakuvale lisatud.
+            Saad ühe teate, kui uus 15-minuti hind jääb sinu piirist alla; seejärel lülitub teavitus välja.
+            Kontroll võib mõne minuti hilineda. iPhone’is lisa leht avakuvale.
         </p>
         <div class="alert-controls">
             <label class="alert-threshold-field" for="alertThreshold">
