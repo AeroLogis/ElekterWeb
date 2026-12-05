@@ -1,0 +1,31 @@
+name: Deploy Firestore security rules
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Save Firebase service-account credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ELEKTERWEB }}
+        run: |
+          python3 -c "import os; from pathlib import Path; Path(os.environ['RUNNER_TEMP'], 'firebase-service-account.json').write_text(os.environ['FIREBASE_SERVICE_ACCOUNT'])"
+
+      - name: Deploy Firestore security rules
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
+        run: npx --yes firebase-tools deploy --only firestore:rules --project elekterweb --non-interactive

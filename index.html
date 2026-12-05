@@ -285,6 +285,59 @@
             font-size: 11px;
             margin-top: 4px;
         }
+        .alert-description {
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.5;
+            margin: -4px 0 16px;
+        }
+        .alert-controls {
+            display: flex;
+            align-items: end;
+            gap: 10px;
+        }
+        .alert-threshold-field {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 650;
+        }
+        .alert-threshold-field input {
+            width: 100%;
+            box-sizing: border-box;
+            border: 1px solid var(--stat-border);
+            border-radius: 10px;
+            background: var(--stat-bg);
+            color: var(--text);
+            padding: 11px 12px;
+            font: inherit;
+            font-size: 15px;
+        }
+        .alert-button {
+            min-height: 42px;
+            border: 0;
+            border-radius: 10px;
+            padding: 0 14px;
+            background: #0b63ce;
+            color: white;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .alert-button:disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
+        }
+        .alert-status {
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.45;
+            margin: 12px 0 0;
+        }
         @media (max-width: 600px) {
             body { padding: 16px 12px 32px; }
             .container { gap: 10px; }
@@ -297,6 +350,7 @@
             .status-row { align-items: flex-start; }
             .best-periods { gap: 5px; }
             .period { padding: 10px 4px; }
+            .alert-controls { align-items: stretch; flex-direction: column; }
         }
     </style>
 </head>
@@ -383,6 +437,27 @@
         <span id="emptyText">Homsed elektrihinnad ei ole veel avaldatud.</span><br>
         <small>Elering avaldab homsed hinnad tavaliselt kell 14:00.</small>
     </div>
+    <section class="card" aria-labelledby="alertTitle">
+        <div id="alertTitle" class="chart-title">Hinnateavitus</div>
+        <p class="alert-description">
+            Saad ühe teate, kui algab 15-minutiline periood sinu määratud hinnapiirist madalama hinnaga.
+            Pärast teadet lülitub teavitus välja, kuni selle uuesti sisse lülitad.
+        </p>
+        <p class="alert-description">
+            Kontroll käib umbes iga 15 minuti järel; GitHub võib seda mõne minuti võrra hilistada.
+            iPhone’is peab leht olema teavituste saamiseks avakuvale lisatud.
+        </p>
+        <div class="alert-controls">
+            <label class="alert-threshold-field" for="alertThreshold">
+                Teavita hinnast alla (senti/kWh, koos km-ga)
+                <input id="alertThreshold" type="number" step="0.1" value="10" inputmode="decimal">
+            </label>
+            <button id="alertButton" class="alert-button" type="button">Lülita teavitus sisse</button>
+        </div>
+        <p id="alertStatus" class="alert-status" aria-live="polite">
+            Teavituste seadeid laetakse…
+        </p>
+    </section>
     <div class="status-row" aria-live="polite">
         <span id="liveStatus" class="status-live">
             <span id="statusDot" class="status-dot"></span>
@@ -392,11 +467,192 @@
     </div>
 </div>
 
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js"></script>
+<script src="/firebase-config.js"></script>
 <script>
     let globalData = null;
     let activeDay = 'today';
     let activeInterval = localStorage.getItem('elekter-interval') || '15';
     let myChart = null;
+    let alertDocumentRef = null;
+    let stopAlertSnapshot = null;
+    let alertServices = null;
+    let alertIsArmed = false;
+    let alertIsSending = false;
+    let alertRequestInProgress = false;
+
+    function formatAlertThreshold(value) {
+        return Number(value).toFixed(2).replace('.', ',');
+    }
+
+    function getAlertServices() {
+        const config = window.ELEKTER_FIREBASE_CONFIG;
+        const requiredConfig = ['apiKey', 'authDomain', 'projectId', 'messagingSenderId', 'appId'];
+        if (
+            !config ||
+            requiredConfig.some(key => !config[key]) ||
+            !window.ELEKTER_VAPID_KEY
+        ) {
+            return null;
+        }
+        if (!window.firebase?.auth || !window.firebase?.firestore || !window.firebase?.messaging) {
+            throw new Error('Firebase’i teavituste teeke ei saanud laadida.');
+        }
+        if (!firebase.apps.length) firebase.initializeApp(config);
+        return {
+            auth: firebase.auth(),
+            db: firebase.firestore(),
+            messaging: firebase.messaging()
+        };
+    }
+
+    function updateAlertState(snapshot) {
+        const status = document.getElementById('alertStatus');
+        const button = document.getElementById('alertButton');
+        const thresholdInput = document.getElementById('alertThreshold');
+        const alert = snapshot.exists ? snapshot.data() : null;
+        alertIsArmed = Boolean(alert?.armed);
+        const sendingAt = alert?.sendingAt?.toDate?.();
+        alertIsSending = alert?.notificationStatus === 'sending' &&
+            (!sendingAt || Date.now() - sendingAt.getTime() < 12 * 60 * 1000);
+        button.disabled = alertIsSending || alertRequestInProgress;
+
+        if (alert && typeof alert.thresholdCents === 'number' &&
+            document.activeElement !== thresholdInput) {
+            thresholdInput.value = alert.thresholdCents;
+        }
+
+        if (alert?.armed) {
+            status.innerText =
+                `Teavitus on aktiivne: alla ${formatAlertThreshold(alert.thresholdCents)} s/kWh.`;
+            button.innerText = 'Lülita teavitus välja';
+        } else if (alert?.notificationStatus === 'sending') {
+            status.innerText = alertIsSending
+                ? 'Teavituse saatmine käib…'
+                : 'Saatmise olek jäi pooleli. Lülita teavitus uuesti sisse.';
+            button.innerText = alertIsSending ? 'Teavitust saadetakse' : 'Proovi uuesti';
+        } else if (alert?.notificationStatus === 'sent' || alert?.notifiedAt) {
+            status.innerText = 'Teavitus saadetud. Uue teate saamiseks lülita see uuesti sisse.';
+            button.innerText = 'Lülita teavitus uuesti sisse';
+        } else if (alert?.notificationStatus === 'failed') {
+            status.innerText = 'Teavitust ei saadetud. Kontrolli seadeid ja lülita see uuesti sisse.';
+            button.innerText = 'Proovi uuesti';
+        } else {
+            status.innerText = 'Teavitus pole sisse lülitatud.';
+            button.innerText = 'Lülita teavitus sisse';
+        }
+    }
+
+    function initializeAlertControls() {
+        const button = document.getElementById('alertButton');
+        const status = document.getElementById('alertStatus');
+        try {
+            alertServices = getAlertServices();
+            if (!alertServices) {
+                status.innerText = 'Teavitused aktiveeritakse pärast Firebase’i seadistamist.';
+                button.disabled = true;
+                button.innerText = 'Teavitused seadistamata';
+                return;
+            }
+
+            button.disabled = false;
+            alertServices.auth.onAuthStateChanged(user => {
+                if (stopAlertSnapshot) stopAlertSnapshot();
+                alertDocumentRef = null;
+                if (!user) {
+                    updateAlertState({ exists: false });
+                    return;
+                }
+                alertDocumentRef = alertServices.db.collection('alerts').doc(user.uid);
+                stopAlertSnapshot = alertDocumentRef.onSnapshot(
+                    updateAlertState,
+                    error => {
+                        console.error('Teavituse olekut ei saanud laadida:', error);
+                        status.innerText = `Teavituse oleku laadimine ebaõnnestus: ${error.message}`;
+                    }
+                );
+            });
+        } catch (error) {
+            console.error('Teavituste seadistamine ebaõnnestus:', error);
+            status.innerText = `Teavituste seadistamine ebaõnnestus: ${error.message}`;
+            button.disabled = true;
+        }
+
+        button.addEventListener('click', async () => {
+            if (alertRequestInProgress) return;
+            const threshold = Number(document.getElementById('alertThreshold').value);
+            if (!Number.isFinite(threshold)) {
+                status.innerText = 'Sisesta korrektne hinnapiir.';
+                return;
+            }
+
+            alertRequestInProgress = true;
+            button.disabled = true;
+            try {
+                if (alertIsArmed && alertDocumentRef) {
+                    await alertDocumentRef.update({
+                        armed: false,
+                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    return;
+                }
+
+                if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+                    throw new Error('See brauser ei toeta push-teavitusi.');
+                }
+                const permissionRequest = Notification.requestPermission();
+                if ((await permissionRequest) !== 'granted') {
+                    throw new Error('Luba brauseris teavitused, et neid kasutada.');
+                }
+
+                if (!(await firebase.messaging.isSupported())) {
+                    throw new Error('Push-teavitused pole selles brauseris toetatud.');
+                }
+
+                const user = alertServices.auth.currentUser ||
+                    (await alertServices.auth.signInAnonymously()).user;
+                const documentRef = alertServices.db.collection('alerts').doc(user.uid);
+                const current = await documentRef.get();
+                if (current.exists && current.data().armed) {
+                    await documentRef.update({
+                        armed: false,
+                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    return;
+                }
+
+                const registration = await navigator.serviceWorker.register('/service-worker.js');
+                const token = await alertServices.messaging.getToken({
+                    vapidKey: window.ELEKTER_VAPID_KEY,
+                    serviceWorkerRegistration: registration
+                });
+                if (!token) throw new Error('Brauseri teavitustokeni loomine ebaõnnestus.');
+
+                await documentRef.set({
+                    token,
+                    thresholdCents: threshold,
+                    armed: true,
+                    notificationStatus: 'armed',
+                    armedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    sendingAt: firebase.firestore.FieldValue.delete(),
+                    notifiedAt: firebase.firestore.FieldValue.delete(),
+                    notifiedSlotStart: firebase.firestore.FieldValue.delete(),
+                    messageId: firebase.firestore.FieldValue.delete(),
+                    lastError: firebase.firestore.FieldValue.delete()
+                }, { merge: true });
+            } catch (error) {
+                console.error('Hinnateavituse muutmine ebaõnnestus:', error);
+                status.innerText = `Teavituse muutmine ebaõnnestus: ${error.message}`;
+            } finally {
+                alertRequestInProgress = false;
+                button.disabled = alertIsSending;
+            }
+        });
+    }
 
     function applyTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
@@ -815,6 +1071,7 @@
         });
     }
 
+    initializeAlertControls();
     loadData();
     setInterval(loadData, 15 * 60 * 1000);
 

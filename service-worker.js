@@ -1,5 +1,31 @@
-const CACHE_NAME = 'elekter-v1';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/prices.json'];
+importScripts('/firebase-config.js');
+
+const firebaseConfig = self.ELEKTER_FIREBASE_CONFIG;
+if (
+  firebaseConfig &&
+  firebaseConfig.apiKey &&
+  firebaseConfig.authDomain &&
+  firebaseConfig.projectId &&
+  firebaseConfig.messagingSenderId &&
+  firebaseConfig.appId
+) {
+  importScripts(
+    'https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js',
+    'https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js'
+  );
+  firebase.initializeApp(firebaseConfig);
+  firebase.messaging();
+}
+
+const CACHE_NAME = 'elekter-v2';
+const APP_SHELL = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/prices.json',
+  '/firebase-config.js'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(
