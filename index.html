@@ -37,6 +37,18 @@
             --stat-bg: #f7f9fb;
             --stat-border: #edf0f4;
             --grid: #edf0f4;
+            --price-cheap: #166534;
+            --price-medium: #a16207;
+            --price-expensive: #b91c1c;
+            --chart-line: #0b63ce;
+            --chart-axis: #596579;
+            --chart-grid: #edf0f4;
+            --chart-average: #64748b;
+            --chart-current: #7c3aed;
+            --chart-below-average: #15803d;
+            --chart-above-average: #c2410c;
+            --chart-fill-top: rgba(11, 99, 206, 0.16);
+            --chart-fill-bottom: rgba(11, 99, 206, 0.01);
         }
         :root[data-theme="dark"] {
             --page-bg: #0d1320;
@@ -50,6 +62,18 @@
             --stat-bg: #202939;
             --stat-border: #2b3650;
             --grid: #29354a;
+            --price-cheap: #4ade80;
+            --price-medium: #fbbf24;
+            --price-expensive: #f87171;
+            --chart-line: #60a5fa;
+            --chart-axis: #cbd5e1;
+            --chart-grid: #344155;
+            --chart-average: #cbd5e1;
+            --chart-current: #c084fc;
+            --chart-below-average: #4ade80;
+            --chart-above-average: #fbbf24;
+            --chart-fill-top: rgba(96, 165, 250, 0.2);
+            --chart-fill-bottom: rgba(96, 165, 250, 0.02);
         }
         .container {
             max-width: 760px;
@@ -198,9 +222,19 @@
         .unit { font-size: 13px; color: #7d8798; margin-top: 8px; }
         
         /* Värviklassid */
-        .cheap { color: #34c759; }
-        .medium { color: #d97706; }
-        .expensive { color: #dc2626; }
+        .cheap { color: var(--price-cheap); }
+        .medium { color: var(--price-medium); }
+        .expensive { color: var(--price-expensive); }
+        .price-context {
+            margin-top: 10px;
+            font-size: 13px;
+            font-weight: 650;
+            line-height: 1.4;
+        }
+        .price-context[hidden] { display: none; }
+        .price-context.below { color: var(--price-cheap); }
+        .price-context.above { color: var(--price-expensive); }
+        .price-context.near { color: var(--muted); }
 
         /* Statistika rida */
         .stats {
@@ -277,7 +311,7 @@
         }
         .period strong {
             display: block;
-            color: #18743a;
+            color: var(--price-cheap);
             font-size: 16px;
         }
         .period span {
@@ -347,6 +381,12 @@
             .stats { gap: 6px; }
             .stat-box { padding: 12px 4px; }
             .stat-val { font-size: 15px; }
+            .chart-hint {
+                color: var(--muted);
+                font-size: 12px;
+                line-height: 1.45;
+                margin: -6px 0 12px;
+            }
             .chart-container { height: 220px; }
             .status-row { align-items: flex-start; }
             .best-periods { gap: 5px; }
@@ -393,6 +433,7 @@
             </div>
             <div id="priceDisplay" class="current-price">--.--</div>
             <div class="unit">senti / kWh (koos 24% km-ga)</div>
+            <div id="priceContext" class="price-context" aria-live="polite" hidden></div>
         </div>
 
         <!-- Odavaimad järjestikused perioodid -->
@@ -427,8 +468,11 @@
         <!-- Joongraafik -->
         <div class="card">
             <div id="chartTitle" class="chart-title">Tänased tunnihinnad (s/kWh)</div>
+            <p id="chartHint" class="chart-hint">
+                Puuduta graafikut, et näha perioodi hinda. Katkendjoon näitab päeva keskmist.
+            </p>
             <div class="chart-container">
-                <canvas id="priceChart"></canvas>
+                <canvas id="priceChart" role="img" aria-label="Elektrihinna graafik"></canvas>
             </div>
         </div>
     </div>
@@ -655,6 +699,18 @@
         });
     }
 
+    function getThemeColor(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function formatCents(value) {
+        return Number(value).toFixed(2).replace('.', ',');
+    }
+
+    function formatClockTime(date) {
+        return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+    }
+
     function applyTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
         const isDark = theme === 'dark';
@@ -667,9 +723,10 @@
             isDark ? '#0d1320' : '#0b63ce'
         );
         if (myChart) {
-            myChart.options.scales.y.grid.color = isDark ? '#29354a' : '#edf0f4';
-            myChart.options.scales.y.ticks.color = isDark ? '#9ba8ba' : '#8a94a6';
-            myChart.options.scales.x.ticks.color = isDark ? '#9ba8ba' : '#8a94a6';
+            myChart.data.datasets[0].borderColor = getThemeColor('--chart-line');
+            myChart.options.scales.y.grid.color = getThemeColor('--chart-grid');
+            myChart.options.scales.y.ticks.color = getThemeColor('--chart-axis');
+            myChart.options.scales.x.ticks.color = getThemeColor('--chart-axis');
             myChart.update();
         }
     }
@@ -869,8 +926,12 @@
             return;
         }
 
+        const dayAverage = presentationPrices.reduce((sum, item) => sum + item.cents, 0) /
+            presentationPrices.length;
         contentArea.style.display = 'flex';
         emptyMessage.style.display = 'none';
+        const priceContext = document.getElementById('priceContext');
+        priceContext.hidden = true;
         let currentItem = null;
 
         if (activeDay === 'today') {
@@ -883,6 +944,20 @@
             const priceEl = document.getElementById('priceDisplay');
             priceEl.innerText = currentItem.cents.toFixed(2);
             priceEl.className = 'current-price ' + getPriceCategory(currentItem.cents);
+            const difference = currentItem.cents - dayAverage;
+            priceContext.hidden = false;
+            if (difference > 0.005) {
+                priceContext.className = 'price-context above';
+                priceContext.innerText =
+                    `↑ ${formatCents(difference)} s/kWh üle päeva keskmise`;
+            } else if (difference < -0.005) {
+                priceContext.className = 'price-context below';
+                priceContext.innerText =
+                    `↓ ${formatCents(Math.abs(difference))} s/kWh alla päeva keskmise`;
+            } else {
+                priceContext.className = 'price-context near';
+                priceContext.innerText = 'Praegune hind on päeva keskmise lähedal';
+            }
             const intervalEnd = new Date(currentItem.date.getTime() + 15 * 60 * 1000);
             const formatTime = date =>
                 `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
@@ -910,7 +985,7 @@
         // Statistika
         const minItem = presentationPrices.reduce((a, b) => a.cents < b.cents ? a : b);
         const maxItem = presentationPrices.reduce((a, b) => a.cents > b.cents ? a : b);
-        const avg = presentationPrices.reduce((sum, i) => sum + i.cents, 0) / presentationPrices.length;
+        const avg = dayAverage;
 
         document.getElementById('minPrice').innerText = minItem.cents.toFixed(2) + ' s';
         document.getElementById('minTime').innerText =
@@ -984,6 +1059,92 @@
                 : `${String(i.hour).padStart(2, '0')}:${String(i.minute).padStart(2, '0')}`
         );
         const dataValues = presentationPrices.map(i => Number(i.cents.toFixed(2)));
+        const chartIntervalMs = (activeInterval === '60' ? 60 : 15) * 60 * 1000;
+        const currentChartIndex = activeDay === 'today'
+            ? presentationPrices.findIndex(item =>
+                item.date.getTime() <= now.getTime() &&
+                item.date.getTime() + chartIntervalMs > now.getTime()
+            )
+            : -1;
+        const minPriceIndex = dataValues.indexOf(Math.min(...dataValues));
+        const maxPriceIndex = dataValues.indexOf(Math.max(...dataValues));
+        document.getElementById('chartHint').innerText = activeDay === 'today'
+            ? 'Puuduta graafikut, et näha perioodi hinda. Katkendjoon näitab päeva keskmist, püstjoon praegust perioodi.'
+            : 'Puuduta graafikut, et näha perioodi hinda. Katkendjoon näitab homset keskmist.';
+        document.getElementById('priceChart').setAttribute(
+            'aria-label',
+            `${activeDay === 'today' ? 'Tänane' : 'Homne'} elektrihinna graafik. ` +
+                'Puuduta graafikut, et näha perioodi ja hinda.'
+        );
+
+        const chartAnnotationPlugin = {
+            id: 'chartAnnotations',
+            afterDatasetsDraw(chart) {
+                const {ctx, chartArea, scales} = chart;
+                if (!chartArea) return;
+                const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                const textColor = isDark ? getThemeColor('--page-bg') : '#ffffff';
+                const drawLabel = (text, x, y, color, align = 'left') => {
+                    ctx.font = '600 10px Inter, sans-serif';
+                    const width = ctx.measureText(text).width + 10;
+                    const height = 18;
+                    const left = Math.max(
+                        chartArea.left,
+                        Math.min(align === 'right' ? x - width : x, chartArea.right - width)
+                    );
+                    const top = Math.max(
+                        chartArea.top + 2,
+                        Math.min(y, chartArea.bottom - height)
+                    );
+                    ctx.fillStyle = color;
+                    ctx.fillRect(left, top, width, height);
+                    ctx.fillStyle = textColor;
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(text, left + 5, top + height / 2);
+                };
+
+                const averageY = scales.y.getPixelForValue(dayAverage);
+                if (averageY >= chartArea.top && averageY <= chartArea.bottom) {
+                    ctx.save();
+                    ctx.strokeStyle = getThemeColor('--chart-average');
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([5, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(chartArea.left, averageY);
+                    ctx.lineTo(chartArea.right, averageY);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    drawLabel(
+                        `KESKMINE ${formatCents(dayAverage)}`,
+                        chartArea.right - 4,
+                        averageY - 20,
+                        getThemeColor('--chart-average'),
+                        'right'
+                    );
+                    ctx.restore();
+                }
+
+                if (currentChartIndex >= 0) {
+                    const currentX = scales.x.getPixelForValue(currentChartIndex);
+                    ctx.save();
+                    ctx.strokeStyle = getThemeColor('--chart-current');
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([4, 3]);
+                    ctx.beginPath();
+                    ctx.moveTo(currentX, chartArea.top);
+                    ctx.lineTo(currentX, chartArea.bottom);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    drawLabel(
+                        'PRAEGU',
+                        currentX + 5,
+                        chartArea.top + 2,
+                        getThemeColor('--chart-current')
+                    );
+                    ctx.restore();
+                }
+            }
+        };
 
         const ctx = document.getElementById('priceChart').getContext('2d');
         
@@ -993,33 +1154,54 @@
 
         myChart = new Chart(ctx, {
             type: 'line',
+            plugins: [chartAnnotationPlugin],
             data: {
                 labels: labels,
                 datasets: [{
                     label: 'Hind s/kWh',
                     data: dataValues,
-                    borderColor: '#0b63ce',
+                    borderColor: getThemeColor('--chart-line'),
                     backgroundColor: function(context) {
                         const chart = context.chart;
                         const {ctx, chartArea} = chart;
-                        if (!chartArea) return 'rgba(11, 99, 206, 0.08)';
+                        if (!chartArea) return getThemeColor('--chart-fill-top');
                         const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-                        gradient.addColorStop(0, 'rgba(11, 99, 206, 0.22)');
-                        gradient.addColorStop(1, 'rgba(11, 99, 206, 0.02)');
+                        gradient.addColorStop(0, getThemeColor('--chart-fill-top'));
+                        gradient.addColorStop(1, getThemeColor('--chart-fill-bottom'));
                         return gradient;
+                    },
+                    segment: {
+                        borderColor: context => context.p1.parsed.y <= dayAverage
+                            ? getThemeColor('--chart-below-average')
+                            : getThemeColor('--chart-above-average')
                     },
                     borderWidth: 2.5,
                     fill: true,
                     tension: 0.28,
-                    pointRadius: dataValues.map((_, index) => highlightedIndexes.has(index) ? 4 : 0),
-                    pointHoverRadius: 5,
-                    pointHitRadius: 12,
-                    pointBackgroundColor: dataValues.map((_, index) =>
-                        highlightedIndexes.has(index) ? '#34c759' : '#ffffff'
+                    pointRadius: dataValues.map((_, index) =>
+                        index === minPriceIndex || index === maxPriceIndex ||
+                        index === currentChartIndex || highlightedIndexes.has(index) ? 4 : 0
                     ),
-                    pointBorderColor: dataValues.map((_, index) =>
-                        highlightedIndexes.has(index) ? '#34c759' : '#0b63ce'
-                    ),
+                    pointHoverRadius: 6,
+                    pointHitRadius: 20,
+                    pointBackgroundColor: context => {
+                        const index = context.dataIndex;
+                        if (index === currentChartIndex) return getThemeColor('--chart-current');
+                        if (index === minPriceIndex || highlightedIndexes.has(index)) {
+                            return getThemeColor('--price-cheap');
+                        }
+                        if (index === maxPriceIndex) return getThemeColor('--price-expensive');
+                        return getThemeColor('--chart-line');
+                    },
+                    pointBorderColor: context => {
+                        const index = context.dataIndex;
+                        if (index === currentChartIndex) return getThemeColor('--chart-current');
+                        if (index === minPriceIndex || highlightedIndexes.has(index)) {
+                            return getThemeColor('--price-cheap');
+                        }
+                        if (index === maxPriceIndex) return getThemeColor('--price-expensive');
+                        return getThemeColor('--chart-line');
+                    },
                     pointBorderWidth: 2
                 }]
             },
@@ -1040,8 +1222,19 @@
                         cornerRadius: 8,
                         displayColors: false,
                         callbacks: {
+                            title: function(items) {
+                                if (!items.length) return '';
+                                const item = presentationPrices[items[0].dataIndex];
+                                const end = new Date(item.date.getTime() + chartIntervalMs);
+                                return `${formatClockTime(item.date)}–${formatClockTime(end)}`;
+                            },
                             label: function(context) {
-                                return `${context.parsed.y} s/kWh`;
+                                const difference = context.parsed.y - dayAverage;
+                                const relation = Math.abs(difference) <= 0.005
+                                    ? 'päeva keskmine'
+                                    : `${formatCents(Math.abs(difference))} s/kWh ` +
+                                        `${difference > 0 ? 'üle' : 'alla'} keskmise`;
+                                return `${formatCents(context.parsed.y)} s/kWh · ${relation}`;
                             }
                         }
                     }
@@ -1050,10 +1243,10 @@
                     y: {
                         beginAtZero: true,
                         border: { display: false },
-                        grid: { color: '#edf0f4', drawTicks: false },
+                        grid: { color: getThemeColor('--chart-grid'), drawTicks: false },
                         ticks: {
                             padding: 10,
-                            color: '#8a94a6',
+                            color: getThemeColor('--chart-axis'),
                             font: { size: 11 }
                         }
                     },
@@ -1063,7 +1256,7 @@
                         ticks: {
                             maxTicksLimit: 8,
                             padding: 8,
-                            color: '#8a94a6',
+                            color: getThemeColor('--chart-axis'),
                             font: { size: 11 }
                         }
                     }
